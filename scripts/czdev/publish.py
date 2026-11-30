@@ -156,6 +156,20 @@ def run(deb: Optional[str] = None):
         f"buffer release; CI verifies the sha256 and, on merge, promotes it into the "
         f"official `apt-pool` release. Older versions are replaced automatically; "
         f"their store download links are removed after the new version is deployed."
+        f"\n\n---\n\n"
+        f"## 软件包： `{meta['package']}`\n\n"
+        f"| 字段 | 值 |\n"
+        f"|-------|-------|\n"
+        f"| 版本 | {meta['version']} |\n"
+        f"| 架构 | {meta['architecture']} |\n"
+        f"| 维护者 | {meta['maintainer']} |\n"
+        f"| 大小 | {size_mb:.1f} MB |\n"
+        f"| SHA-256 | `{sha256_hash}` |\n"
+        f"| 清单 | `{manifest_path_in_repo}` |\n"
+        f"| 二进制文件 | [{asset_name}]({download_url}) |\n\n"
+        f"通过 `czdev publish` 提交。.deb 托管于贡献者的缓冲 Release 中；CI 验证 sha256，"
+        f"合并后将其提升至官方 `apt-pool` Release。旧版本会自动替换，"
+        f"且新版本部署后将移除旧版的商店下载链接。"
     )
     open_pr(gh, pr_head_owner, branch, f"publish: {meta['package']} {meta['version']}", pr_body)
     print("  Once the new version is deployed, older store versions are removed automatically.")
@@ -196,6 +210,10 @@ def run_meta_only():
         f"Only `meta.json`, screenshots and the icon change; the published version and "
         f"binary stay as they are.\n\n"
         f"Submitted via `czdev publish --meta-only`."
+        f"\n\n---\n\n"
+        f"## 商店信息更新：`{pkg}`\n\n"
+        f"仅更改 `meta.json`、截图和图标；已发布版本及二进制文件保持不变。\n\n"
+        f"通过 `czdev publish --meta-only` 提交。"
     )
     open_pr(gh, pr_head_owner, branch, f"metadata: {pkg} (store listing)", pr_body)
 
