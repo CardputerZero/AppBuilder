@@ -107,6 +107,12 @@ def run(package: str, version: str, arch: str = "arm64"):
         f"Manifest: `{file_path}`\n\n"
         f"Submitted via `czdev unpublish`. Removing the manifest drops the package "
         f"from the index on the next build; the apt-pool asset can be pruned separately."
+        f"\n\n---\n\n"
+        f"## 下架软件包：`{package}` v{version}\n\n"
+        f"由 @{user.login} 请求（归属者：@{owner_login or user.login}）。\n\n"
+        f"清单：`{file_path}`\n\n"
+        f"通过 `czdev unpublish` 提交。删除清单后，软件包将在下次构建时从索引移除；"
+        f"apt-pool 资源可另行清理。"
     )
     pr = gh.create_pull_request(
         TARGET_OWNER, TARGET_REPO,
