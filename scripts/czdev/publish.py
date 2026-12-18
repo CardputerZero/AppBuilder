@@ -152,10 +152,11 @@ def run(deb: Optional[str] = None):
         f"| SHA-256 | `{sha256_hash}` |\n"
         f"| Manifest | `{manifest_path_in_repo}` |\n"
         f"| Binary | [{asset_name}]({download_url}) |\n\n"
-        f"Submitted via `czdev publish`. The `.deb` is hosted on the contributor's "
-        f"buffer release; CI verifies the sha256 and, on merge, promotes it into the "
-        f"official `apt-pool` release. Older versions are replaced automatically; "
-        f"their store download links are removed after the new version is deployed."
+        f"Submitted via `czdev publish`. After merge, deployment verifies the package "
+        f"and copies it to the official `apt-pool` release. **Keep the repository accessible "
+        f"and do not delete or replace the `.deb` in `{BUFFER_RELEASE_TAG}` until this "
+        f"version appears in the store.** Deployment automatically replaces older versions "
+        f"and removes their store download links."
         f"\n\n---\n\n"
         f"## 软件包： `{meta['package']}`\n\n"
         f"| 字段 | 值 |\n"
@@ -167,11 +168,13 @@ def run(deb: Optional[str] = None):
         f"| SHA-256 | `{sha256_hash}` |\n"
         f"| 清单 | `{manifest_path_in_repo}` |\n"
         f"| 二进制文件 | [{asset_name}]({download_url}) |\n\n"
-        f"通过 `czdev publish` 提交。.deb 托管于贡献者的缓冲 Release 中；CI 验证 sha256，"
-        f"合并后将其提升至官方 `apt-pool` Release。旧版本会自动替换，"
-        f"且新版本部署后将移除旧版的商店下载链接。"
+        f"通过 `czdev publish` 提交。合并后，部署流程会校验安装包并复制到官方 `apt-pool`。"
+        f"**在该版本上架前，请保留仓库，勿删除或替换 `{BUFFER_RELEASE_TAG}` 中的原始 `.deb`。** "
+        f"新版本部署后会自动替换旧版本并移除旧版的商店下载链接。"
     )
     open_pr(gh, pr_head_owner, branch, f"publish: {meta['package']} {meta['version']}", pr_body)
+    print(f"  Keep {push_owner}/{push_repo} available until this version appears in the store.")
+    print(f"  Do not delete or replace {asset_name} in {BUFFER_RELEASE_TAG} before then.")
     print("  Once the new version is deployed, older store versions are removed automatically.")
 
 
