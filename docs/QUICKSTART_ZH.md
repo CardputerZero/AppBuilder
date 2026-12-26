@@ -43,10 +43,13 @@ gh repo create my-app --template CardputerZero/Template --public --clone
 ```
 
 `czdev new` 会顺带把模板里的占位符改成你的应用名：CMake 项目名、编译进二进制的
-`APP_NAME`、启动器显示名、商店标题（模板有合法 JSON 清单时，填进
+`APP_NAME`、启动器显示名、商店标题（模板清单是合法 JSON 对象时，填进
 `app-builder.json` 的 `app_name`），以及图标文件名。图标这一项很关键——模板的图标
 会装到 **共享目录** `/usr/share/APPLaunch/share/images/`，若都叫 `template.png`，两个
 基于模板的包装到同一台设备上会产生 dpkg 文件冲突。
+
+商店标题不能是占位名：`My App`、`Template` 这类名字会被商店校验拒绝，请用
+`--display-name` 填真实名字（或发布前修改 `app_name`）。
 
 `NAME` 必须是合法的 Debian 包名（小写字母开头），因为它就是将来发布用的包名。
 
@@ -70,7 +73,7 @@ gh repo create my-app --template CardputerZero/Template --public --clone
 ```jsonc
 {
   "package_name": "my_app",
-  "app_name":     "My App",
+  "app_name":     "Pixel Chess",
   "bin_name":     "my_app",
   "version":      "1.0.1",
 

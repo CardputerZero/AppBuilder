@@ -45,11 +45,15 @@ gh repo create my-app --template CardputerZero/Template --public --clone
 
 `czdev new` はテンプレートのプレースホルダーを自動で置き換えます: CMake の
 プロジェクト名、バイナリに埋め込まれる `APP_NAME`、ランチャー表示名、ストアの
-タイトル（テンプレートに有効な JSON マニフェストがある場合、`app-builder.json`
-の `app_name`）、そしてアイコンのファイル名です。アイコンは**共有ディレクトリ**
-`/usr/share/APPLaunch/share/images/` にインストールされるため、どれも
-`template.png` のままだとテンプレート由来のパッケージ同士が dpkg のファイル
-衝突を起こします。
+タイトル（テンプレートに有効な JSON オブジェクトのマニフェストがある場合、
+`app-builder.json` の `app_name`）、そしてアイコンのファイル名です。アイコンは
+**共有ディレクトリ** `/usr/share/APPLaunch/share/images/` にインストールされるため、
+どれも `template.png` のままだとテンプレート由来のパッケージ同士が dpkg の
+ファイル衝突を起こします。
+
+ストアのタイトルには実際の名前を入れてください。`My App` や `Template` のような
+プレースホルダー名はストアの検証で拒否されます。`--display-name` で指定するか、
+公開前に `app_name` を編集してください。
 
 `NAME` は公開時のパッケージ名になるので、有効な Debian パッケージ名
 （小文字で始まる）である必要があります。
@@ -76,7 +80,7 @@ CI が発見・ビルドできるよう、プロジェクトには `app-builder.
 ```jsonc
 {
   "package_name": "my_app",
-  "app_name":     "My App",
+  "app_name":     "Pixel Chess",
   "bin_name":     "my_app",
   "version":      "1.0.1",
 

@@ -22,7 +22,8 @@ def main():
     new_parser.add_argument("--ref", default="main",
                             help="Template branch to copy the latest commit of (default: main)")
     new_parser.add_argument("--display-name", default=None,
-                            help="Launcher display name (default: derived from the app name)")
+                            help="Display name for the launcher and Store "
+                                 "(default: derived from the app name)")
     new_parser.add_argument("--no-git", action="store_true",
                             help="Do not create a git repository in the new project")
 

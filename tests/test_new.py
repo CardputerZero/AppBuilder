@@ -66,9 +66,11 @@ class ScaffoldTests(unittest.TestCase):
             "version": "0.2.1",
             "store": {
                 "summary": "TODO: a summary",
+                "categories": ["TemplateApp tools", "Games"],
                 "screenshots": ["screenshot/test.png"],
                 "icon": "assets/images/template.png",
                 "author": {"display_name": "Keep this name"},
+                "permissions": {"camera": False, "network": True},
             },
         }
 
@@ -81,6 +83,9 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(raw["version"], fixture["version"])
         self.assertEqual(raw["store"]["icon"], "assets/images/test-app.png")
         self.assertEqual(raw["store"]["author"], fixture["store"]["author"])
+        self.assertEqual(raw["store"]["categories"], ["Alternate Title tools", "Games"])
+        self.assertEqual(raw["store"]["screenshots"], fixture["store"]["screenshots"])
+        self.assertEqual(raw["store"]["permissions"], fixture["store"]["permissions"])
         self.assertTrue((target / raw["store"]["icon"]).exists())
         self.assertIn('APP_DISPLAY_NAME "Alternate Title"', (target / "CMakeLists.txt").read_text())
 
@@ -111,6 +116,28 @@ class ScaffoldTests(unittest.TestCase):
         text = (target / "app-builder.json").read_text(encoding="utf-8")
         self.assertIn('"package_name": "test-app"', text)
         self.assertIn('"app_name": "Template"', text)
+
+    def test_valid_json_non_object_manifest_keeps_text_substitution(self):
+        target = self.scaffold('["template_app", "TemplateApp"]\n')
+        text = (target / "app-builder.json").read_text(encoding="utf-8")
+        self.assertEqual(text, '["test-app", "Test App"]\n')
+
+    def test_only_root_manifest_is_rewritten(self):
+        nested = self.template / "sub"
+        nested.mkdir()
+        (nested / "app-builder.json").write_text(
+            json.dumps({"app_name": "Nested", "package_name": "template_app"}), encoding="utf-8"
+        )
+        target = self.scaffold(self.fixture(), "--display-name", "Alternate Title")
+        data = json.loads((target / "sub" / "app-builder.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["app_name"], "Nested")
+        self.assertEqual(data["package_name"], "test-app")
+
+    def test_deeply_nested_manifest_falls_back_without_crashing(self):
+        raw_manifest = '{"app_name":"Template","deep":' + '{"x":' * 1100 + "1" + "}" * 1100 + "}\n"
+        target = self.scaffold(raw_manifest)
+        text = (target / "app-builder.json").read_text(encoding="utf-8")
+        self.assertEqual(text, raw_manifest)
 
 
 if __name__ == "__main__":

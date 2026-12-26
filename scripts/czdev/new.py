@@ -151,13 +151,14 @@ def _replace_in_json(value, replacements):
 def _substitute_manifest(text: str, replacements: list, display: str) -> str:
     try:
         manifest = json.loads(text)
-    except json.JSONDecodeError:
+        if isinstance(manifest, dict):
+            manifest = _replace_in_json(manifest, replacements)
+    except (json.JSONDecodeError, RecursionError):
         manifest = None
     if not isinstance(manifest, dict):
         for old, new in replacements:
             text = text.replace(old, new)
         return text
-    manifest = _replace_in_json(manifest, replacements)
     manifest["app_name"] = display
     return json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
 

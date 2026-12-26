@@ -143,17 +143,21 @@ gh repo create my-app --template CardputerZero/Template --public --clone
 `czdev new` additionally does the per-app renaming that the template needs:
 the CMake project name, the compiled-in `APP_NAME`, the launcher display name,
 the Store title (`app_name` in `app-builder.json` when the template has a valid
-JSON manifest), and — importantly — the icon files. The template's icons install
-into the **shared** `/usr/share/APPLaunch/share/images/`, so leaving them named
-`template*.png` makes two template-derived packages conflict on install.
+JSON object manifest), and — importantly — the icon files. The template's icons
+install into the **shared** `/usr/share/APPLaunch/share/images/`, so leaving them
+named `template*.png` makes two template-derived packages conflict on install.
 
 ```bash
-./czdev new my-app --display-name "My App"   # launcher and Store name (default: "My App" from the slug)
+./czdev new my-app --display-name "Pixel Chess"   # launcher and Store name (default: derived from the slug)
 ./czdev new my-app --dir ~/projects/my-app   # target directory (default: ./my-app)
 ./czdev new my-app --template me/MyTemplate  # a different template repo, or a git URL
 ./czdev new my-app --ref dev                 # a different template branch
 ./czdev new my-app --no-git                  # don't create a git repo
 ```
+
+The Store validation rejects placeholder titles such as `My App` and
+`Template`, so set a real display name with `--display-name` (or edit
+`app_name`) before publishing.
 
 `NAME` must be a valid Debian package name (lowercase, starts with a letter),
 because it becomes the package name at publish time.
