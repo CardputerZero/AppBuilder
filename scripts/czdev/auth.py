@@ -72,10 +72,13 @@ def save_credentials(creds: dict):
         os.replace(temp_path, path)
     except BaseException:
         if fd != -1:
-            os.close(fd)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
         try:
             os.unlink(temp_path)
-        except FileNotFoundError:
+        except OSError:
             pass
         raise
 

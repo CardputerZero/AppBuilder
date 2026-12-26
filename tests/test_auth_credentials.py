@@ -189,7 +189,9 @@ class CredentialModeTests(unittest.TestCase):
         os.chmod(legacy, 0o600)
 
         opener, created = self.capture_opened_files()
-        with opener, patch.object(auth.os, 'replace', side_effect=OSError('replace failed')):
+        with opener, \
+                patch.object(auth.os, 'replace', side_effect=OSError('replace failed')), \
+                patch.object(auth.os, 'rename', side_effect=OSError('replace failed')):
             with self.assertRaises(OSError):
                 auth.save_credentials({'github_token': 'NEW_TOKEN'})
 
@@ -197,6 +199,72 @@ class CredentialModeTests(unittest.TestCase):
         self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
         self.assertEqual(self.mode(legacy), 0o600)
         self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
+
+    def test_temp_chmod_failure_cleans_temp_file_and_closes_fd(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o700)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o600)
+        real_chmod = os.chmod
+
+        def chmod_failing_on_temp(path, mode, *args, **kwargs):
+            if Path(path) == directory:
+                return real_chmod(path, mode, *args, **kwargs)
+            raise OSError('chmod failed')
+
+        opener, created = self.capture_opened_files()
+        with opener, patch.object(auth.os, 'chmod', side_effect=chmod_failing_on_temp):
+            with self.assertRaises(OSError):
+                auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        self.assert_opened_fds_closed(created)
+        self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
+        self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
+        self.assertEqual(self.mode(legacy), 0o600)
+
+    def test_cleanup_failure_does_not_mask_original_error(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o700)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o600)
+
+        opener, created = self.capture_opened_files()
+        with opener, \
+                patch.object(auth.os, 'replace', side_effect=OSError('replace failed')), \
+                patch.object(auth.os, 'rename', side_effect=OSError('replace failed')), \
+                patch.object(auth.os, 'unlink', side_effect=PermissionError('unlink denied')):
+            with self.assertRaises(OSError) as caught:
+                auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        self.assert_opened_fds_closed(created)
+        self.assertEqual(str(caught.exception), 'replace failed')
+        self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
+
+    def test_close_failure_still_removes_temp_file(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o700)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o600)
+        real_close = os.close
+
+        def close_failing(fd):
+            real_close(fd)
+            raise OSError('close failed')
+
+        opener, created = self.capture_opened_files()
+        with opener, \
+                patch.object(auth.os, 'fdopen', side_effect=OSError('fdopen failed')), \
+                patch.object(auth.os, 'close', side_effect=close_failing):
+            with self.assertRaises(OSError) as caught:
+                auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        self.assert_opened_fds_closed(created)
+        self.assertEqual(str(caught.exception), 'fdopen failed')
+        self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
+        self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
 
     def test_write_failure_cleans_temp_file_and_closes_fd(self):
         directory = self.home / '.czdev'
@@ -241,7 +309,9 @@ class CredentialModeTests(unittest.TestCase):
         os.chmod(legacy, 0o600)
 
         opener, created = self.capture_opened_files()
-        with opener, patch.object(auth.os, 'replace', side_effect=KeyboardInterrupt()):
+        with opener, \
+                patch.object(auth.os, 'replace', side_effect=KeyboardInterrupt()), \
+                patch.object(auth.os, 'rename', side_effect=KeyboardInterrupt()):
             with self.assertRaises(KeyboardInterrupt):
                 auth.save_credentials({'github_token': 'NEW_TOKEN'})
 
