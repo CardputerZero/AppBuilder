@@ -44,8 +44,9 @@ gh repo create my-app --template CardputerZero/Template --public --clone
 ```
 
 `czdev new` はテンプレートのプレースホルダーを自動で置き換えます: CMake の
-プロジェクト名、バイナリに埋め込まれる `APP_NAME`、ランチャー表示名、そして
-アイコンのファイル名です。アイコンは**共有ディレクトリ**
+プロジェクト名、バイナリに埋め込まれる `APP_NAME`、ランチャー表示名、ストアの
+タイトル（テンプレートに有効な JSON マニフェストがある場合、`app-builder.json`
+の `app_name`）、そしてアイコンのファイル名です。アイコンは**共有ディレクトリ**
 `/usr/share/APPLaunch/share/images/` にインストールされるため、どれも
 `template.png` のままだとテンプレート由来のパッケージ同士が dpkg のファイル
 衝突を起こします。

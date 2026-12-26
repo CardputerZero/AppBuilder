@@ -44,10 +44,12 @@ gh repo create my-app --template CardputerZero/Template --public --clone
 ```
 
 `czdev new` renames the template's placeholders for you — CMake project name,
-compiled-in `APP_NAME`, launcher display name, and the icon files (these install
-into the *shared* `/usr/share/APPLaunch/share/images/`, so unique names are
-required or two template-derived packages conflict). `NAME` must be a valid
-Debian package name, since it becomes the package name at publish time.
+compiled-in `APP_NAME`, launcher display name, the Store title (`app_name` in
+`app-builder.json` when the template has a valid JSON manifest), and the icon
+files (these install into the *shared* `/usr/share/APPLaunch/share/images/`, so
+unique names are required or two template-derived packages conflict). `NAME`
+must be a valid Debian package name, since it becomes the package name at
+publish time.
 
 ## 4. Get a `.deb`
 

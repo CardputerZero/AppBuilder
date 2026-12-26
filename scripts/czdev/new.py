@@ -12,6 +12,7 @@ marked as a GitHub template repository):
     gh repo create my-app --template CardputerZero/Template --public --clone
 """
 
+import json
 import re
 import shutil
 import subprocess
@@ -133,6 +134,34 @@ def rename_icons(root: Path, name: str) -> int:
     return count
 
 
+def _replace_in_json(value, replacements):
+    if isinstance(value, str):
+        for old, new in replacements:
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, list):
+        return [_replace_in_json(item, replacements) for item in value]
+    if isinstance(value, dict):
+        return {
+            _replace_in_json(key, replacements): _replace_in_json(item, replacements) for key, item in value.items()
+        }
+    return value
+
+
+def _substitute_manifest(text: str, replacements: list, display: str) -> str:
+    try:
+        manifest = json.loads(text)
+    except json.JSONDecodeError:
+        manifest = None
+    if not isinstance(manifest, dict):
+        for old, new in replacements:
+            text = text.replace(old, new)
+        return text
+    manifest = _replace_in_json(manifest, replacements)
+    manifest["app_name"] = display
+    return json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+
+
 def substitute(root: Path, name: str, display: str) -> int:
     """Replace the template's placeholder identifiers throughout the tree."""
     replacements = [
@@ -150,9 +179,12 @@ def substitute(root: Path, name: str, display: str) -> int:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        new_text = text
-        for old, new in replacements:
-            new_text = new_text.replace(old, new)
+        if path == root / "app-builder.json":
+            new_text = _substitute_manifest(text, replacements, display)
+        else:
+            new_text = text
+            for old, new in replacements:
+                new_text = new_text.replace(old, new)
         if new_text != text:
             path.write_text(new_text, encoding="utf-8")
             patched += 1
