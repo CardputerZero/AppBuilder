@@ -82,6 +82,106 @@ class CredentialModeTests(unittest.TestCase):
         self.assertEqual(auth.load_token(), 'token')
         self.assertEqual(auth.load_credentials()['username'], 'someone')
 
+    def test_existing_wide_login_never_writes_through_wide_file(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o755)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o644)
+
+        real_fdopen = os.fdopen
+        seen = []
+
+        class RecordingHandle:
+            def __init__(self, handle):
+                self._handle = handle
+
+            def write(self, data):
+                seen.append((stat.S_IMODE(os.fstat(self._handle.fileno()).st_mode),
+                             stat.S_IMODE(directory.stat().st_mode)))
+                return self._handle.write(data)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self._handle.close()
+                return False
+
+        def fdopen_observing(*args, **kwargs):
+            return RecordingHandle(real_fdopen(*args, **kwargs))
+
+        with patch.object(auth.os, 'fdopen', side_effect=fdopen_observing):
+            auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        self.assertTrue(seen)
+        for file_mode, dir_mode in seen:
+            self.assertEqual(file_mode, 0o600)
+            self.assertEqual(dir_mode, 0o700)
+        self.assertEqual(self.mode(directory), 0o700)
+        self.assertEqual(self.mode(legacy), 0o600)
+        self.assertEqual(auth.load_token(), 'NEW_TOKEN')
+
+    def test_open_descriptor_does_not_see_new_token(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o755)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o644)
+        fd = os.open(legacy, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+
+        auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        self.assertNotIn('NEW_TOKEN', os.read(fd, 4096).decode())
+        self.assertEqual(auth.load_token(), 'NEW_TOKEN')
+        self.assertEqual(self.mode(legacy), 0o600)
+
+    def test_serialization_failure_leaves_existing_credentials_untouched(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o700)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o600)
+
+        with self.assertRaises(TypeError):
+            auth.save_credentials({'github_token': set()})
+
+        self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
+        self.assertEqual(self.mode(legacy), 0o600)
+        self.assertEqual(auth.load_token(), 'OLD_TOKEN')
+
+    def test_failed_replace_keeps_existing_credentials_and_cleans_temp_file(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o700)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o600)
+
+        with patch.object(auth.os, 'replace', side_effect=OSError('replace failed')):
+            with self.assertRaises(OSError):
+                auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
+        self.assertEqual(self.mode(legacy), 0o600)
+        self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
+
+    def test_shorter_credentials_replace_previous_content(self):
+        auth.save_credentials({'github_token': 'LONG_OLD_TOKEN', 'github_username': 'long-user', 'created_at': '123'})
+        auth.save_credentials({'github_token': 'S'})
+        self.assertEqual(auth.load_credentials(), {'github_token': 'S'})
+        self.assertEqual(json.loads(auth.credentials_path().read_text()), {'github_token': 'S'})
+
+    def test_restrictive_umask_leaves_owner_only_file(self):
+        previous_umask = os.umask(0o777)
+        self.addCleanup(os.umask, previous_umask)
+        auth.save_credentials({'github_token': 'token'})
+        path = auth.credentials_path()
+        self.assertEqual(self.mode(path.parent), 0o700)
+        self.assertEqual(self.mode(path), 0o600)
+        self.assertEqual(auth.load_token(), 'token')
+
 
 if __name__ == '__main__':
     unittest.main()
