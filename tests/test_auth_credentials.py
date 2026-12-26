@@ -59,22 +59,18 @@ class CredentialModeTests(unittest.TestCase):
         self.assertEqual(self.mode(legacy), 0o600)
 
     def test_file_is_created_narrow_without_relying_on_chmod(self):
-        # Neutralise only the trailing chmod of the credentials file, so this
-        # observes the mode the file was *created* with. The previous
-        # implementation created it at the process umask -- 0666 under the
-        # umask set in setUp -- and depended entirely on that chmod to narrow
-        # it, leaving the token readable in between.
-        real_chmod = os.chmod
-        target = str(auth.credentials_path())
+        real_mkstemp = tempfile.mkstemp
+        created_modes = []
 
-        def chmod_except_credentials(path, mode, *args, **kwargs):
-            if str(path) == target:
-                return None
-            return real_chmod(path, mode, *args, **kwargs)
+        def mkstemp_observing(*args, **kwargs):
+            fd, name = real_mkstemp(*args, **kwargs)
+            created_modes.append(stat.S_IMODE(os.fstat(fd).st_mode))
+            return fd, name
 
-        with patch.object(auth.os, 'chmod', side_effect=chmod_except_credentials):
+        with patch.object(auth.tempfile, 'mkstemp', side_effect=mkstemp_observing):
             auth.save_credentials({'github_token': 'token'})
 
+        self.assertEqual(created_modes, [0o600])
         self.assertEqual(self.mode(auth.credentials_path()), 0o600)
 
     def test_round_trips_through_load(self):
@@ -151,6 +147,7 @@ class CredentialModeTests(unittest.TestCase):
         self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
         self.assertEqual(self.mode(legacy), 0o600)
         self.assertEqual(auth.load_token(), 'OLD_TOKEN')
+        self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
 
     def test_failed_replace_keeps_existing_credentials_and_cleans_temp_file(self):
         directory = self.home / '.czdev'
@@ -165,6 +162,53 @@ class CredentialModeTests(unittest.TestCase):
 
         self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
         self.assertEqual(self.mode(legacy), 0o600)
+        self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
+
+    def test_interrupt_during_save_cleans_temp_file(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o700)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o600)
+
+        with patch.object(auth.os, 'replace', side_effect=KeyboardInterrupt()):
+            with self.assertRaises(KeyboardInterrupt):
+                auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
+        self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
+
+    def test_early_failure_closes_temp_fd_and_cleans_temp_file(self):
+        directory = self.home / '.czdev'
+        directory.mkdir(mode=0o700)
+        legacy = directory / 'credentials'
+        legacy.write_text(json.dumps({'github_token': 'OLD_TOKEN'}))
+        os.chmod(legacy, 0o600)
+
+        real_mkstemp = tempfile.mkstemp
+        fds = []
+
+        def mkstemp_observing(*args, **kwargs):
+            fd, name = real_mkstemp(*args, **kwargs)
+            fds.append(fd)
+            return fd, name
+
+        with patch.object(auth.tempfile, 'mkstemp', side_effect=mkstemp_observing):
+            with patch.object(auth.os, 'fdopen', side_effect=OSError('fdopen failed')):
+                with self.assertRaises(OSError):
+                    auth.save_credentials({'github_token': 'NEW_TOKEN'})
+
+        self.assertEqual(len(fds), 1)
+        closed = True
+        try:
+            os.fstat(fds[0])
+            closed = False
+        except OSError:
+            pass
+        if not closed:
+            os.close(fds[0])
+        self.assertTrue(closed)
+        self.assertEqual(legacy.read_text(), json.dumps({'github_token': 'OLD_TOKEN'}))
         self.assertEqual(sorted(path.name for path in directory.iterdir()), ['credentials'])
 
     def test_shorter_credentials_replace_previous_content(self):
