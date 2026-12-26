@@ -1,6 +1,7 @@
 """czdev new writes the chosen display name into the scaffolded app-builder.json."""
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -26,7 +27,7 @@ class ScaffoldTests(unittest.TestCase):
         images.mkdir(parents=True)
         (images / "template.png").write_bytes(b"test fixture")
 
-    def scaffold(self, manifest, *args):
+    def scaffold(self, manifest, *args, target_name="generated"):
         if isinstance(manifest, str):
             (self.template / "app-builder.json").write_text(manifest, encoding="utf-8")
         elif manifest is not None:
@@ -37,7 +38,7 @@ class ScaffoldTests(unittest.TestCase):
             cwd=self.template,
             check=True,
         )
-        target = self.root / "generated"
+        target = self.root / target_name
         subprocess.run(
             [
                 str(ROOT / "czdev"),
@@ -72,6 +73,7 @@ class ScaffoldTests(unittest.TestCase):
                 "author": {"display_name": "Keep this name"},
                 "permissions": {"camera": False, "network": True},
             },
+            "TemplateApp": {"label": "TemplateApp"},
         }
 
     def test_display_name_becomes_store_title(self):
@@ -86,6 +88,7 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(raw["store"]["categories"], ["Alternate Title tools", "Games"])
         self.assertEqual(raw["store"]["screenshots"], fixture["store"]["screenshots"])
         self.assertEqual(raw["store"]["permissions"], fixture["store"]["permissions"])
+        self.assertEqual(raw["Alternate Title"], {"label": "Alternate Title"})
         self.assertTrue((target / raw["store"]["icon"]).exists())
         self.assertIn('APP_DISPLAY_NAME "Alternate Title"', (target / "CMakeLists.txt").read_text())
 
@@ -104,6 +107,7 @@ class ScaffoldTests(unittest.TestCase):
         raw = self.manifest(target)
         self.assertEqual(raw["app_name"], title)
         self.assertEqual(raw["store"]["summary"], title + " summary")
+        (target / "app-builder.json").read_text(encoding="utf-8").encode("ascii")
 
     def test_template_without_manifest_is_left_without_one(self):
         target = self.scaffold(None)
@@ -133,11 +137,52 @@ class ScaffoldTests(unittest.TestCase):
         self.assertEqual(data["app_name"], "Nested")
         self.assertEqual(data["package_name"], "test-app")
 
-    def test_deeply_nested_manifest_falls_back_without_crashing(self):
-        raw_manifest = '{"app_name":"Template","deep":' + '{"x":' * 1100 + "1" + "}" * 1100 + "}\n"
-        target = self.scaffold(raw_manifest)
+    def test_deeply_nested_manifest_does_not_crash(self):
+        for depth in (990, 1100):
+            with self.subTest(depth=depth):
+                raw_manifest = '{"app_name":"Template","deep":' + '{"x":' * depth + "1" + "}" * depth + "}\n"
+                target = self.scaffold(raw_manifest, "--display-name", "Deep App", target_name=f"deep-{depth}")
+                text = (target / "app-builder.json").read_text(encoding="utf-8")
+                if text != raw_manifest:
+                    self.assertEqual(json.loads(text)["app_name"], "Deep App")
+
+    def test_nonstandard_json_numbers_and_duplicate_keys_fall_back(self):
+        cases = [
+            '{"app_name":"Template","n":1e400}\n',
+            '{"app_name":"Template","n":NaN}\n',
+            '{"app_name":"Template","app_name":"Other"}\n',
+        ]
+        for index, raw_manifest in enumerate(cases):
+            with self.subTest(case=raw_manifest):
+                target = self.scaffold(
+                    raw_manifest, "--display-name", "Alternate Title", target_name=f"nonstandard-{index}"
+                )
+                text = (target / "app-builder.json").read_text(encoding="utf-8")
+                self.assertEqual(text, raw_manifest)
+
+    def test_oversized_integer_and_lone_surrogate_manifests(self):
+        big = '{"app_name":"Template","n":' + "9" * 5000 + "}\n"
+        target = self.scaffold(big)
+        self.assertEqual((target / "app-builder.json").read_text(encoding="utf-8"), big)
+        surrogate = '{"app_name":"Template","legacy":"\\ud800"}\n'
+        target = self.scaffold(surrogate, "--display-name", "Alternate Title", target_name="surrogate")
         text = (target / "app-builder.json").read_text(encoding="utf-8")
-        self.assertEqual(text, raw_manifest)
+        text.encode("ascii")
+        parsed = json.loads(text)
+        self.assertEqual(parsed["app_name"], "Alternate Title")
+        self.assertEqual(parsed["legacy"], "\ud800")
+
+    def test_symlinked_manifest_is_not_modified(self):
+        outside = self.root / "outside.json"
+        outside_text = '{"keep": 123, "nested": true}\n'
+        outside.write_text(outside_text, encoding="utf-8")
+        try:
+            os.symlink(outside, self.template / "app-builder.json")
+        except OSError as exc:
+            self.skipTest(f"cannot create symlink: {exc}")
+        target = self.scaffold(None, "--display-name", "Alternate Title")
+        self.assertEqual(outside.read_text(encoding="utf-8"), outside_text)
+        self.assertTrue((target / "app-builder.json").is_symlink())
 
 
 if __name__ == "__main__":

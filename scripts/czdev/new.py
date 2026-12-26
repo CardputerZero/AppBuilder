@@ -148,19 +148,27 @@ def _replace_in_json(value, replacements):
     return value
 
 
+def _reject_duplicate_keys(pairs):
+    result = {}
+    for key, item in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = item
+    return result
+
+
 def _substitute_manifest(text: str, replacements: list, display: str) -> str:
     try:
-        manifest = json.loads(text)
+        manifest = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
         if isinstance(manifest, dict):
             manifest = _replace_in_json(manifest, replacements)
-    except (json.JSONDecodeError, RecursionError):
-        manifest = None
-    if not isinstance(manifest, dict):
-        for old, new in replacements:
-            text = text.replace(old, new)
-        return text
-    manifest["app_name"] = display
-    return json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+            manifest["app_name"] = display
+            return json.dumps(manifest, ensure_ascii=True, indent=2, allow_nan=False) + "\n"
+    except (ValueError, RecursionError):
+        pass
+    for old, new in replacements:
+        text = text.replace(old, new)
+    return text
 
 
 def substitute(root: Path, name: str, display: str) -> int:
@@ -174,7 +182,7 @@ def substitute(root: Path, name: str, display: str) -> int:
     ]
     patched = 0
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.suffix.lower() in BINARY_SUFFIXES:
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() in BINARY_SUFFIXES:
             continue
         try:
             text = path.read_text(encoding="utf-8")
