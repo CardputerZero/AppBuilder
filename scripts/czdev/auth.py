@@ -4,6 +4,7 @@ import json
 import os
 import stat
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -58,8 +59,28 @@ def load_credentials() -> dict:
 def save_credentials(creds: dict):
     path = credentials_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(creds, indent=2))
-    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+    os.chmod(path.parent, stat.S_IRWXU)
+    payload = json.dumps(creds, indent=2)
+    fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=".credentials.")
+    temp_path = Path(temp_name)
+    try:
+        os.chmod(temp_path, stat.S_IRUSR | stat.S_IWUSR)
+        handle = os.fdopen(fd, "w", encoding="utf-8")
+        fd = -1
+        with handle:
+            handle.write(payload)
+        os.replace(temp_path, path)
+    except BaseException:
+        if fd != -1:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.unlink(temp_path)
+        except OSError:
+            pass
+        raise
 
 
 def post_form(url: str, fields: dict) -> dict:
