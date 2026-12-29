@@ -12,6 +12,7 @@ marked as a GitHub template repository):
     gh repo create my-app --template CardputerZero/Template --public --clone
 """
 
+import json
 import re
 import shutil
 import subprocess
@@ -133,6 +134,43 @@ def rename_icons(root: Path, name: str) -> int:
     return count
 
 
+def _replace_in_json(value, replacements):
+    if isinstance(value, str):
+        for old, new in replacements:
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, list):
+        return [_replace_in_json(item, replacements) for item in value]
+    if isinstance(value, dict):
+        return {
+            _replace_in_json(key, replacements): _replace_in_json(item, replacements) for key, item in value.items()
+        }
+    return value
+
+
+def _reject_duplicate_keys(pairs):
+    result = {}
+    for key, item in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = item
+    return result
+
+
+def _substitute_manifest(text: str, replacements: list, display: str) -> str:
+    try:
+        manifest = json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+        if isinstance(manifest, dict):
+            manifest = _replace_in_json(manifest, replacements)
+            manifest["app_name"] = display
+            return json.dumps(manifest, ensure_ascii=True, indent=2, allow_nan=False) + "\n"
+    except (ValueError, RecursionError):
+        pass
+    for old, new in replacements:
+        text = text.replace(old, new)
+    return text
+
+
 def substitute(root: Path, name: str, display: str) -> int:
     """Replace the template's placeholder identifiers throughout the tree."""
     replacements = [
@@ -144,15 +182,18 @@ def substitute(root: Path, name: str, display: str) -> int:
     ]
     patched = 0
     for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.suffix.lower() in BINARY_SUFFIXES:
+        if path.is_symlink() or not path.is_file() or path.suffix.lower() in BINARY_SUFFIXES:
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        new_text = text
-        for old, new in replacements:
-            new_text = new_text.replace(old, new)
+        if path == root / "app-builder.json":
+            new_text = _substitute_manifest(text, replacements, display)
+        else:
+            new_text = text
+            for old, new in replacements:
+                new_text = new_text.replace(old, new)
         if new_text != text:
             path.write_text(new_text, encoding="utf-8")
             patched += 1
