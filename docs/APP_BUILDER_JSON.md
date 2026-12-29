@@ -37,7 +37,7 @@ roles:
     "source_repo": "https://github.com/you/my_app", // recommended
     "author":      { "github": "you", "display_name": "Your Name" }, // display_name required
     "share_code":  "MYAP",                    // required; 4 alphanumerics, unique store-wide
-    "permissions": {                          // required; exactly these 7 booleans
+    "permissions": {                          // required; exactly these 7 booleans; developer-declared, not enforced
       "camera": false, "microphone": false, "imu": false, "network": false,
       "additional_hardware": false, "background_service": false,
       "external_display": false
@@ -83,8 +83,13 @@ uploaded):
 | `store.source_repo` | recommended | string | public source URL (http/https) |
 | `store.author` | **yes** | object | `{ "github": "alice", "display_name": "Alice Chen" }` — `display_name` is what the store shows |
 | `store.share_code` | **yes** | string | 4 letters/digits, unique across the store; users type it to jump to your app |
-| `store.permissions` | **yes** | object | exactly 7 booleans: `camera`, `microphone`, `imu`, `network`, `additional_hardware`, `background_service`, `external_display` |
+| `store.permissions` | **yes** | object | exactly 7 booleans: `camera`, `microphone`, `imu`, `network`, `additional_hardware`, `background_service`, `external_display`; developer-declared, shown as icons on the Store detail page, not enforced by the system |
 | `store.locales` | recommended | object | localized `title` / `summary` per locale (`zh-CN`, `ja`, …) |
+
+`store.permissions` is a developer declaration, not a system-enforced grant.
+The Store shows the permissions declared `true` as icons on the app detail
+page, but the system does not verify or enforce them — an app can still use
+hardware or network access it declared `false`.
 
 Categories enum: `System Tools`, `Development`, `Hardware & IoT`, `Security`,
 `Radio & Comms`, `AI`, `Creative & Office`, `Media`, `Games`, `Emulators`,
